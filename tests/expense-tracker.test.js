@@ -262,6 +262,20 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
     assert.ok(w instanceof MockListWidget);
   }
 
+  // 1b. Test widget run remembers widgetFamily and in-app refresh preserves Large (doesn't overwrite with Medium!)
+  vmContext.config.runsInWidget = true;
+  vmContext.config.widgetFamily = "large";
+  await VmTracker.runScriptable({ fileManager: mockFm });
+  assert.ok(memFiles.get("/icloud/Scriptable/ExpenseTrackerData/widget-state.json").includes('"large"'));
+
+  vmContext.config.runsInWidget = false;
+  vmContext.args.queryParameters = { action: "preset", presetId: "p_coffee" };
+  lastAlertChoices = [3]; // Undo after checking large refresh
+  await VmTracker.runScriptable({ fileManager: mockFm });
+  const serializedWidget = JSON.stringify(presentedWidget);
+  assert.ok(serializedWidget.includes("TOP CATEGORIES"), "In-app refresh must preserve large widget layout");
+  assert.ok(serializedWidget.includes("RECENT EXPENSES"), "In-app refresh must preserve large recent expenses");
+
   // 2. Test preset action + Undo (choice index 3 = Undo)
   vmContext.config.runsInWidget = false;
   vmContext.args.queryParameters = { action: "preset", presetId: "p_lunch" };

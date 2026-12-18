@@ -1313,6 +1313,7 @@
     const docsDir = fm.documentsDirectory();
     const dirPath = fm.joinPath(docsDir, DATA_DIR_NAME);
     const filePath = fm.joinPath(dirPath, DATA_FILE_NAME);
+    const widgetStatePath = fm.joinPath(dirPath, "widget-state.json");
 
     async function load() {
       if (!fm.fileExists(dirPath)) {
@@ -1357,7 +1358,27 @@
       return outPath;
     }
 
-    return { fm, dirPath, filePath, load, save, writeExportCsv };
+    function saveWidgetFamily(family) {
+      if (!family) return;
+      try {
+        if (!fm.fileExists(dirPath)) {
+          fm.createDirectory(dirPath, true);
+        }
+        fm.writeString(widgetStatePath, JSON.stringify({ widgetFamily: String(family) }));
+      } catch (_) {}
+    }
+
+    function loadWidgetFamily() {
+      try {
+        if (!fm.fileExists(widgetStatePath)) return null;
+        const parsed = JSON.parse(fm.readString(widgetStatePath));
+        return parsed && parsed.widgetFamily ? String(parsed.widgetFamily) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    return { fm, dirPath, filePath, load, save, writeExportCsv, saveWidgetFamily, loadWidgetFamily };
   }
 
   function buildScriptableUrl(scriptName, params) {
@@ -1428,8 +1449,9 @@
       valTxt.textColor = o.textMuted;
       if (o.showBars) {
         container.addSpacer(2);
-        const catBar = container.addImage(drawProgressBarImage(c.pct, c.color || "#14b8a6", 260, 4));
-        catBar.imageSize = new Size(260, 4);
+        const bw = o.barWidth || 260;
+        const catBar = container.addImage(drawProgressBarImage(c.pct, c.color || "#14b8a6", bw, 4));
+        catBar.imageSize = new Size(bw, 4);
       }
       container.addSpacer(o.showBars ? 5 : 3);
     }
@@ -1467,12 +1489,23 @@
     }
   }
 
+  function normalizeWidgetFamily(widgetFamily, widgetParam) {
+    const param = String(widgetParam || "").trim();
+    const candidate = /^(small|medium|large|extraLarge|extralarge|xl)$/i.test(param)
+      ? param
+      : String(widgetFamily || "medium").trim();
+    if (/^extra.?large$|^xl$/i.test(candidate)) return "extraLarge";
+    if (/^large$/i.test(candidate)) return "large";
+    if (/^small$/i.test(candidate)) return "small";
+    return "medium";
+  }
+
   async function buildWidget(data, widgetFamily, scriptName, widgetParam, now) {
     const normalized = normalizeData(data);
     const report = computeReport(normalized, "month", now);
     const s = normalized.settings;
     const b = report.budget;
-    const family = widgetFamily || "medium";
+    const family = normalizeWidgetFamily(widgetFamily, widgetParam);
 
     const widget = new ListWidget();
     widget.backgroundColor = Color.dynamic(new Color("#f8fafc"), new Color("#0f172a"));
@@ -1542,7 +1575,7 @@
 
     headerRow.addSpacer();
 
-    if (isXL) {
+    if (isLargeOrXL) {
       const weekPill = headerRow.addStack();
       weekPill.backgroundColor = chipBg;
       weekPill.cornerRadius = 8;
@@ -1557,7 +1590,7 @@
     reportPill.backgroundColor = chipBg;
     reportPill.cornerRadius = 8;
     reportPill.setPadding(3, 8, 3, 8);
-    reportPill.url = buildScriptableUrl(scriptName, { action: "report" });
+    reportPill.url = buildScriptableUrl(scriptName, { action: "report", family });
     const reportLbl = reportPill.addText(isXL ? "📊 Full Report" : "📊 Report");
     reportLbl.font = Font.semiboldSystemFont(11);
     reportLbl.textColor = textPrimary;
@@ -1592,7 +1625,7 @@
       leftLbl.textColor = statusColor;
     }
 
-    if (isXL) {
+    if (isLargeOrXL) {
       metricsRow.addSpacer();
       const rightStats = metricsRow.addStack();
       rightStats.layoutVertically();
@@ -1600,7 +1633,11 @@
       avgLbl.font = Font.mediumSystemFont(11);
       avgLbl.textColor = textMuted;
       if (b.configured) {
-        const safeLbl = rightStats.addText(`Safe ${formatMoney(b.dailySafeSpend, s, { compact: true })}/day (${b.daysRemaining}d left)`);
+        const safeLbl = rightStats.addText(
+          isXL
+            ? `Safe ${formatMoney(b.dailySafeSpend, s, { compact: true })}/day (${b.daysRemaining}d left)`
+            : `Safe ${formatMoney(b.dailySafeSpend, s, { compact: true })}/d`
+        );
         safeLbl.font = Font.semiboldSystemFont(11);
         safeLbl.textColor = textPrimary;
       }
@@ -1616,7 +1653,7 @@
 
     if (family === "large") {
       widget.addSpacer(10);
-      addTopCategoriesSection(widget, report, s, 3, { textPrimary, textMuted, showBars: false });
+      addTopCategoriesSection(widget, report, s, 3, { textPrimary, textMuted, showBars: true, barWidth: 300 });
       widget.addSpacer(8);
       addRecentExpensesSection(widget, normalized.expenses, s, now, 3, { textPrimary, textMuted, spacing: 2 });
     } else if (isXL) {
@@ -1627,7 +1664,7 @@
 
       const leftCol = bodyRow.addStack();
       leftCol.layoutVertically();
-      addTopCategoriesSection(leftCol, report, s, 5, { textPrimary, textMuted, showBars: true });
+      addTopCategoriesSection(leftCol, report, s, 5, { textPrimary, textMuted, showBars: true, barWidth: 260 });
 
       const rightCol = bodyRow.addStack();
       rightCol.layoutVertically();
@@ -1649,13 +1686,14 @@
       btn.backgroundColor = chipBg;
       btn.cornerRadius = 10;
       btn.setPadding(6, isXL ? 10 : 5, 6, isXL ? 10 : 5);
-      btn.url = buildScriptableUrl(scriptName, { action: "preset", presetId: p.id });
+      btn.url = buildScriptableUrl(scriptName, { action: "preset", presetId: p.id, family });
 
-      const top = btn.addText(isXL ? `${p.emoji} ${p.label}` : p.emoji);
-      top.font = Font.systemFont(isXL ? 12 : 14);
+      const top = btn.addText(isLargeOrXL ? `${p.emoji} ${p.label}` : p.emoji);
+      top.font = Font.systemFont(isXL ? 12 : isLargeOrXL ? 10 : 14);
       top.textColor = textPrimary;
       top.centerAlignText();
       top.lineLimit = 1;
+      top.minimumScaleFactor = 0.65;
 
       const amt = btn.addText(formatMoney(p.amount, s, { compact: true }));
       amt.font = Font.semiboldSystemFont(isXL ? 11 : 10);
@@ -1670,7 +1708,7 @@
     customBtn.backgroundColor = accentBg;
     customBtn.cornerRadius = 10;
     customBtn.setPadding(6, isXL ? 12 : 7, 6, isXL ? 12 : 7);
-    customBtn.url = buildScriptableUrl(scriptName, { action: "custom" });
+    customBtn.url = buildScriptableUrl(scriptName, { action: "custom", family });
 
     const plusTxt = customBtn.addText(isXL ? "+ Custom" : "+");
     plusTxt.font = Font.boldSystemFont(isXL ? 12 : 15);
@@ -1689,7 +1727,7 @@
       csvBtn.backgroundColor = chipBg;
       csvBtn.cornerRadius = 10;
       csvBtn.setPadding(6, isXL ? 10 : 7, 6, isXL ? 10 : 7);
-      csvBtn.url = buildScriptableUrl(scriptName, { action: "export" });
+      csvBtn.url = buildScriptableUrl(scriptName, { action: "export", family });
 
       const ico = csvBtn.addText(isXL ? "📤 Export" : "📤");
       ico.font = Font.systemFont(isXL ? 12 : 14);
@@ -1761,14 +1799,16 @@
     return { data: savedData, saved: true, entry: result.entry, category: chosenCat };
   }
 
-  async function refreshWidgetSafe(data, scriptName, widgetParam) {
+  async function refreshWidgetSafe(data, scriptName, widgetParam, storage, preferredFamily) {
     try {
-      const w = await buildWidget(data, "medium", scriptName, widgetParam, new Date());
+      const targetFamily = preferredFamily || (storage && storage.loadWidgetFamily && storage.loadWidgetFamily());
+      if (!targetFamily) return;
+      const w = await buildWidget(data, targetFamily, scriptName, widgetParam, new Date());
       Script.setWidget(w);
     } catch (_) {}
   }
 
-  async function presentReportDashboard(initialData, storage, scriptName) {
+  async function presentReportDashboard(initialData, storage, scriptName, widgetParam, preferredFamily) {
     let data = normalizeData(initialData);
     const wv = new WebView();
 
@@ -1817,8 +1857,8 @@
           syncWebView("CSV ready to share");
         }
 
-        // Keep widget fresh
-        await refreshWidgetSafe(data, scriptName);
+        // Keep widget fresh using remembered widget family
+        await refreshWidgetSafe(data, scriptName, widgetParam, storage, preferredFamily);
       } catch (err) {
         syncWebView(err.message || "Action failed");
       }
@@ -1850,6 +1890,7 @@
     const widgetParam = (typeof args !== "undefined" && args.widgetParameter) || "";
 
     if (runsInWidget) {
+      storage.saveWidgetFamily(widgetFamily);
       const widget = await buildWidget(data, widgetFamily, scriptName, widgetParam, new Date());
       Script.setWidget(widget);
       Script.complete();
@@ -1857,6 +1898,7 @@
     }
 
     const action = queryParams.action || "report";
+    const activeFamily = queryParams.family || null;
 
     if (action === "preset" && queryParams.presetId) {
       const res = logPreset(data, queryParams.presetId, new Date());
@@ -1864,7 +1906,7 @@
       const cat = findCategory(data.settings, res.entry.categoryId);
       const report = computeReport(data, "month", new Date());
 
-      await refreshWidgetSafe(data, scriptName, widgetParam);
+      await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
 
       const confirm = new Alert();
       confirm.title = `Logged ${cat.emoji} ${res.entry.note || cat.name}`;
@@ -1879,14 +1921,14 @@
         const edited = await promptCustomExpense(data, storage, res.entry);
         if (edited.saved) {
           data = edited.data;
-          await refreshWidgetSafe(data, scriptName, widgetParam);
+          await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
         }
       } else if (idx === 2) {
-        await presentReportDashboard(data, storage, scriptName);
+        await presentReportDashboard(data, storage, scriptName, widgetParam, activeFamily);
       } else if (idx === 3) {
         const undone = deleteExpense(data, res.entry.id);
         data = storage.save(undone.data);
-        await refreshWidgetSafe(data, scriptName, widgetParam);
+        await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
       } else if (data.settings.autoCloseOnPreset && typeof App !== "undefined" && typeof App.close === "function") {
         App.close();
       }
@@ -1897,7 +1939,7 @@
     if (action === "custom") {
       const res = await promptCustomExpense(data, storage, null);
       if (res.saved) {
-        await refreshWidgetSafe(res.data, scriptName, widgetParam);
+        await refreshWidgetSafe(res.data, scriptName, widgetParam, storage, activeFamily);
       }
       Script.complete();
       return { mode: "custom", saved: res.saved, data: res.data };
@@ -1912,7 +1954,7 @@
     }
 
     // Default: open full interactive reporting dashboard
-    await presentReportDashboard(data, storage, scriptName);
+    await presentReportDashboard(data, storage, scriptName, widgetParam, activeFamily);
     Script.complete();
     return { mode: "report", data };
   }

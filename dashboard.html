@@ -239,19 +239,20 @@
         }
 
         const isXL = widgetSize === "extraLarge";
+        const isLargeOrXL = widgetSize === "large" || isXL;
         const presetsHtml = s.presets.slice(0, 4).map((p) =>
           `<button class="w-btn w-chip" data-preset="${p.id}" title="Log ${p.label}">
-            <span class="w-btn-emoji">${isXL ? `${p.emoji} ${p.label}` : p.emoji}</span>
+            <span class="w-btn-emoji" style="${!isXL && isLargeOrXL ? "font-size:10px;" : ""}">${isLargeOrXL ? `${p.emoji} ${p.label}` : p.emoji}</span>
             <span class="w-btn-amt">${Core.formatMoney(p.amount, s, { compact: true })}</span>
           </button>`
         ).join("");
 
         let largeBody = "";
-        if (widgetSize === "large" || isXL) {
+        if (isLargeOrXL) {
           const catLimit = isXL ? 5 : 3;
           const recLimit = isXL ? 6 : 3;
           const catsHtml = report.byCategory.slice(0, catLimit).map((c) =>
-            `<div class="w-list-row"><span>${c.emoji} ${c.name}</span><span class="w-muted">${Core.formatMoney(c.total, s, { compact: true })} (${c.pct}%)</span></div>`
+            `<div style="margin-bottom:4px;"><div class="w-list-row" style="margin-bottom:2px;"><span>${c.emoji} ${c.name}</span><span class="w-muted">${Core.formatMoney(c.total, s, { compact: true })} (${c.pct}%)</span></div><div class="w-bar-bg" style="height:4px;margin:0;"><div class="w-bar-fill" style="width:${c.pct}%;background:${c.color}"></div></div></div>`
           ).join("") || `<div class="w-sub w-muted">No expenses this month yet.</div>`;
 
           const recentsHtml = data.expenses.slice(0, recLimit).map((e) => {
@@ -270,7 +271,7 @@
             largeBody = `
               <div class="w-section-title w-muted">TOP CATEGORIES</div>
               ${catsHtml}
-              <div class="w-section-title w-muted">RECENT</div>
+              <div class="w-section-title w-muted">RECENT EXPENSES</div>
               ${recentsHtml}
             `;
           }
@@ -280,7 +281,7 @@
           <div class="w-header">
             <span class="w-muted">EXPENSES • ${monthShort}${isXL ? " " + new Date().getFullYear() : ""}</span>
             <div style="display:flex;gap:6px;align-items:center;">
-              ${isXL ? `<span class="w-pill w-chip w-muted">Week: ${Core.formatMoney(report.weekTotal, s, { compact: true })}</span>` : ""}
+              ${isLargeOrXL ? `<span class="w-pill w-chip w-muted">Week: ${Core.formatMoney(report.weekTotal, s, { compact: true })}</span>` : ""}
               <button class="w-pill w-chip" id="wReportBtn">${isXL ? "📊 Full Report" : "📊 Report"}</button>
             </div>
           </div>
@@ -290,7 +291,7 @@
               <div class="w-muted">Today ${Core.formatMoney(report.todayTotal, s, { compact: true })}</div>
               ${b.configured ? `<div style="color:${statusColor};font-weight:600;">${b.remaining >= 0 ? Core.formatMoney(b.remaining, s, { compact: true }) + " left (" + b.usedPct + "%)" : "Over " + Core.formatMoney(Math.abs(b.remaining), s, { compact: true })}</div>` : ""}
             </div>
-            ${isXL ? `<div class="w-sub" style="margin-left:auto;text-align:right;"><div class="w-muted">Avg ${Core.formatMoney(report.avgPerDay, s, { compact: true })}/day</div>${b.configured ? `<div style="font-weight:600;">Safe ${Core.formatMoney(b.dailySafeSpend, s, { compact: true })}/day (${b.daysRemaining}d left)</div>` : ""}</div>` : ""}
+            ${isLargeOrXL ? `<div class="w-sub" style="margin-left:auto;text-align:right;"><div class="w-muted">Avg ${Core.formatMoney(report.avgPerDay, s, { compact: true })}/day</div>${b.configured ? `<div style="font-weight:600;">${isXL ? `Safe ${Core.formatMoney(b.dailySafeSpend, s, { compact: true })}/day (${b.daysRemaining}d left)` : `Safe ${Core.formatMoney(b.dailySafeSpend, s, { compact: true })}/d`}</div>` : ""}</div>` : ""}
           </div>
           ${b.configured ? `<div class="w-bar-bg"><div class="w-bar-fill" style="width:${Math.min(100, b.usedPct)}%;background:${statusColor}"></div></div>` : ""}
           ${largeBody}
