@@ -1,0 +1,13 @@
+# Personal expense data & exports (keep private, never commit)
+ExpenseTrackerData/
+expenses.json
+github-source.json
+*.csv
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
