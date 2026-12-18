@@ -14,12 +14,22 @@ test("createDefaultData and normalizeData enforce valid amounts and sorting", ()
   assert.equal(def.settings.presets.length, 4);
   assert.equal(def.expenses.length, 0);
   assert.equal(def.settings.categories[0].name, "Snacks");
+  assert.deepEqual(
+    def.settings.presets.map((p) => p.label),
+    ["Snack", "Groceries", "Ride", "Medical"]
+  );
 
   const normalized = Tracker.normalizeData({
     settings: {
       currency: "₹",
       monthlyBudget: 20000,
       categories: [{ id: "coffee", name: "Coffee & Snacks", emoji: "☕", color: "#f59e0b" }],
+      presets: [
+        { id: "p_coffee", label: "Coffee", emoji: "☕", amount: 4.5, categoryId: "coffee" },
+        { id: "p_lunch", label: "Lunch", emoji: "🍱", amount: 12.0, categoryId: "food" },
+        { id: "p_ride", label: "Ride", emoji: "🚕", amount: 10.0, categoryId: "transport" },
+        { id: "p_mart", label: "Groceries", emoji: "🛒", amount: 25.0, categoryId: "groceries" },
+      ],
     },
     expenses: [
       { id: "a", amount: -5, categoryId: "food", date: "2026-12-10" },
@@ -32,6 +42,10 @@ test("createDefaultData and normalizeData enforce valid amounts and sorting", ()
   assert.equal(normalized.settings.monthlyBudget, 20000);
   assert.equal(normalized.settings.categories[0].name, "Snacks");
   assert.equal(normalized.settings.categories[0].emoji, "🍿");
+  assert.deepEqual(
+    normalized.settings.presets.map((p) => p.label),
+    ["Snack", "Groceries", "Ride", "Medical"]
+  );
   assert.equal(normalized.expenses.length, 2);
   assert.equal(normalized.expenses[0].id, "c");
   assert.equal(normalized.expenses[1].amount, 150.26);
@@ -295,7 +309,7 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
 
   // 2. Test preset action cancelled (-1) does not log anything
   vmContext.config.runsInWidget = false;
-  vmContext.args.queryParameters = { action: "preset", presetId: "p_lunch" };
+  vmContext.args.queryParameters = { action: "preset", presetId: "p_medical" };
   nextTypedFields = [];
   lastAlertChoices = [-1]; // Cancel
   const presetCancel = await VmTracker.runScriptable({ fileManager: mockFm });

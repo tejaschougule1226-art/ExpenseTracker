@@ -35,10 +35,10 @@
   ];
 
   const DEFAULT_PRESETS = [
-    { id: "p_coffee", label: "Coffee", emoji: "☕", amount: 4.5, categoryId: "coffee" },
-    { id: "p_lunch", label: "Lunch", emoji: "🍱", amount: 12.0, categoryId: "food" },
-    { id: "p_ride", label: "Ride", emoji: "🚕", amount: 10.0, categoryId: "transport" },
+    { id: "p_coffee", label: "Snack", emoji: "🍿", amount: 4.5, categoryId: "coffee" },
     { id: "p_mart", label: "Groceries", emoji: "🛒", amount: 25.0, categoryId: "groceries" },
+    { id: "p_ride", label: "Ride", emoji: "🚕", amount: 10.0, categoryId: "transport" },
+    { id: "p_medical", label: "Medical", emoji: "💊", amount: 15.0, categoryId: "health" },
   ];
 
   const DEFAULT_SETTINGS = {
@@ -166,6 +166,12 @@
     }
     if (!Array.isArray(settings.presets) || settings.presets.length === 0) {
       settings.presets = clone(DEFAULT_PRESETS);
+    } else {
+      const ids = settings.presets.map((p) => p && p.id).join(",");
+      const labels = settings.presets.map((p) => p && p.label).join(",");
+      if (ids === "p_coffee,p_lunch,p_ride,p_mart" && labels === "Coffee,Lunch,Ride,Groceries") {
+        settings.presets = clone(DEFAULT_PRESETS);
+      }
     }
 
     const expenses = Array.isArray(raw.expenses)
