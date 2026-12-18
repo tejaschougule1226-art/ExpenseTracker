@@ -1399,6 +1399,74 @@
     return "#10b981";
   }
 
+  function addTopCategoriesSection(container, report, s, limit, opts) {
+    const o = opts || {};
+    const catHeader = container.addText("TOP CATEGORIES");
+    catHeader.font = Font.boldSystemFont(10);
+    catHeader.textColor = o.textMuted;
+    container.addSpacer(4);
+
+    const topCats = report.byCategory.slice(0, limit);
+    if (topCats.length === 0) {
+      const emptyCat = container.addText("No expenses logged this month yet.");
+      emptyCat.font = Font.regularSystemFont(12);
+      emptyCat.textColor = o.textMuted;
+      return;
+    }
+
+    for (const c of topCats) {
+      const row = container.addStack();
+      row.layoutHorizontally();
+      row.centerAlignContent();
+      const nameTxt = row.addText(`${c.emoji} ${c.name}`);
+      nameTxt.font = Font.mediumSystemFont(12);
+      nameTxt.textColor = o.textPrimary;
+      nameTxt.lineLimit = 1;
+      row.addSpacer();
+      const valTxt = row.addText(`${formatMoney(c.total, s, { compact: true })} (${c.pct}%)`);
+      valTxt.font = Font.semiboldSystemFont(12);
+      valTxt.textColor = o.textMuted;
+      if (o.showBars) {
+        container.addSpacer(2);
+        const catBar = container.addImage(drawProgressBarImage(c.pct, c.color || "#14b8a6", 260, 4));
+        catBar.imageSize = new Size(260, 4);
+      }
+      container.addSpacer(o.showBars ? 5 : 3);
+    }
+  }
+
+  function addRecentExpensesSection(container, expenses, s, now, limit, opts) {
+    const o = opts || {};
+    const recHeader = container.addText("RECENT EXPENSES");
+    recHeader.font = Font.boldSystemFont(10);
+    recHeader.textColor = o.textMuted;
+    container.addSpacer(4);
+
+    const recents = expenses.slice(0, limit);
+    if (recents.length === 0) {
+      const emptyRec = container.addText("Tap a preset below to log instantly.");
+      emptyRec.font = Font.regularSystemFont(12);
+      emptyRec.textColor = o.textMuted;
+      return;
+    }
+
+    for (const e of recents) {
+      const c = findCategory(s, e.categoryId);
+      const row = container.addStack();
+      row.layoutHorizontally();
+      row.centerAlignContent();
+      const lbl = row.addText(`${formatShortDate(e.date, now)} • ${c.emoji} ${e.note || c.name}`);
+      lbl.font = Font.regularSystemFont(12);
+      lbl.textColor = o.textPrimary;
+      lbl.lineLimit = 1;
+      row.addSpacer();
+      const amt = row.addText(formatMoney(e.amount, s, { compact: true }));
+      amt.font = Font.semiboldSystemFont(12);
+      amt.textColor = o.textPrimary;
+      container.addSpacer(o.spacing || 2);
+    }
+  }
+
   async function buildWidget(data, widgetFamily, scriptName, widgetParam, now) {
     const normalized = normalizeData(data);
     const report = computeReport(normalized, "month", now);
@@ -1459,23 +1527,38 @@
       return widget;
     }
 
-    // Medium & Large shared header
+    const isXL = family === "extraLarge";
+    const isLargeOrXL = family === "large" || isXL;
+
+    // Medium, Large & Extra Large shared header
     const headerRow = widget.addStack();
     headerRow.layoutHorizontally();
     headerRow.centerAlignContent();
 
-    const titleLbl = headerRow.addText(`EXPENSES • ${monthShort}`);
+    const yearStr = isXL ? ` ${(now || new Date()).getFullYear()}` : "";
+    const titleLbl = headerRow.addText(`EXPENSES • ${monthShort}${yearStr}`);
     titleLbl.font = Font.boldSystemFont(11);
     titleLbl.textColor = textMuted;
 
     headerRow.addSpacer();
+
+    if (isXL) {
+      const weekPill = headerRow.addStack();
+      weekPill.backgroundColor = chipBg;
+      weekPill.cornerRadius = 8;
+      weekPill.setPadding(3, 8, 3, 8);
+      const weekLbl = weekPill.addText(`Week: ${formatMoney(report.weekTotal, s, { compact: true })}`);
+      weekLbl.font = Font.semiboldSystemFont(11);
+      weekLbl.textColor = textMuted;
+      headerRow.addSpacer(6);
+    }
 
     const reportPill = headerRow.addStack();
     reportPill.backgroundColor = chipBg;
     reportPill.cornerRadius = 8;
     reportPill.setPadding(3, 8, 3, 8);
     reportPill.url = buildScriptableUrl(scriptName, { action: "report" });
-    const reportLbl = reportPill.addText("📊 Report");
+    const reportLbl = reportPill.addText(isXL ? "📊 Full Report" : "📊 Report");
     reportLbl.font = Font.semiboldSystemFont(11);
     reportLbl.textColor = textPrimary;
 
@@ -1487,11 +1570,11 @@
     metricsRow.bottomAlignContent();
 
     const monthAmt = metricsRow.addText(formatMoney(report.monthTotal, s, { trimZeroDecimals: true }));
-    monthAmt.font = Font.boldSystemFont(24);
+    monthAmt.font = Font.boldSystemFont(isXL ? 28 : 24);
     monthAmt.textColor = textPrimary;
     monthAmt.minimumScaleFactor = 0.7;
 
-    metricsRow.addSpacer(8);
+    metricsRow.addSpacer(isXL ? 14 : 8);
 
     const subMetrics = metricsRow.addStack();
     subMetrics.layoutVertically();
@@ -1509,69 +1592,46 @@
       leftLbl.textColor = statusColor;
     }
 
+    if (isXL) {
+      metricsRow.addSpacer();
+      const rightStats = metricsRow.addStack();
+      rightStats.layoutVertically();
+      const avgLbl = rightStats.addText(`Avg ${formatMoney(report.avgPerDay, s, { compact: true })}/day`);
+      avgLbl.font = Font.mediumSystemFont(11);
+      avgLbl.textColor = textMuted;
+      if (b.configured) {
+        const safeLbl = rightStats.addText(`Safe ${formatMoney(b.dailySafeSpend, s, { compact: true })}/day (${b.daysRemaining}d left)`);
+        safeLbl.font = Font.semiboldSystemFont(11);
+        safeLbl.textColor = textPrimary;
+      }
+    }
+
     if (b.configured) {
       widget.addSpacer(6);
-      const barImg = widget.addImage(drawProgressBarImage(b.usedPct, getStatusHex(b.status), 300, 7));
-      barImg.imageSize = new Size(300, 7);
+      const barW = isXL ? 660 : 300;
+      const barH = isXL ? 8 : 7;
+      const barImg = widget.addImage(drawProgressBarImage(b.usedPct, getStatusHex(b.status), barW, barH));
+      barImg.imageSize = new Size(barW, barH);
     }
 
     if (family === "large") {
       widget.addSpacer(10);
-
-      // Top 3 categories
-      const catHeader = widget.addText("TOP CATEGORIES");
-      catHeader.font = Font.boldSystemFont(10);
-      catHeader.textColor = textMuted;
-      widget.addSpacer(4);
-
-      const topCats = report.byCategory.slice(0, 3);
-      if (topCats.length === 0) {
-        const emptyCat = widget.addText("No expenses logged this month yet.");
-        emptyCat.font = Font.regularSystemFont(12);
-        emptyCat.textColor = textMuted;
-      } else {
-        for (const c of topCats) {
-          const row = widget.addStack();
-          row.layoutHorizontally();
-          row.centerAlignContent();
-          const nameTxt = row.addText(`${c.emoji} ${c.name}`);
-          nameTxt.font = Font.mediumSystemFont(12);
-          nameTxt.textColor = textPrimary;
-          row.addSpacer();
-          const valTxt = row.addText(`${formatMoney(c.total, s, { compact: true })} (${c.pct}%)`);
-          valTxt.font = Font.semiboldSystemFont(12);
-          valTxt.textColor = textMuted;
-          widget.addSpacer(3);
-        }
-      }
-
+      addTopCategoriesSection(widget, report, s, 3, { textPrimary, textMuted, showBars: false });
       widget.addSpacer(8);
-      const recHeader = widget.addText("RECENT");
-      recHeader.font = Font.boldSystemFont(10);
-      recHeader.textColor = textMuted;
-      widget.addSpacer(4);
+      addRecentExpensesSection(widget, normalized.expenses, s, now, 3, { textPrimary, textMuted, spacing: 2 });
+    } else if (isXL) {
+      widget.addSpacer(12);
+      const bodyRow = widget.addStack();
+      bodyRow.layoutHorizontally();
+      bodyRow.spacing = 18;
 
-      const recents = normalized.expenses.slice(0, 3);
-      if (recents.length === 0) {
-        const emptyRec = widget.addText("Tap a preset below to log instantly.");
-        emptyRec.font = Font.regularSystemFont(12);
-        emptyRec.textColor = textMuted;
-      } else {
-        for (const e of recents) {
-          const c = findCategory(s, e.categoryId);
-          const row = widget.addStack();
-          row.layoutHorizontally();
-          const lbl = row.addText(`${formatShortDate(e.date, now)} • ${c.emoji} ${e.note || c.name}`);
-          lbl.font = Font.regularSystemFont(12);
-          lbl.textColor = textPrimary;
-          lbl.lineLimit = 1;
-          row.addSpacer();
-          const amt = row.addText(formatMoney(e.amount, s, { compact: true }));
-          amt.font = Font.semiboldSystemFont(12);
-          amt.textColor = textPrimary;
-          widget.addSpacer(2);
-        }
-      }
+      const leftCol = bodyRow.addStack();
+      leftCol.layoutVertically();
+      addTopCategoriesSection(leftCol, report, s, 5, { textPrimary, textMuted, showBars: true });
+
+      const rightCol = bodyRow.addStack();
+      rightCol.layoutVertically();
+      addRecentExpensesSection(rightCol, normalized.expenses, s, now, 6, { textPrimary, textMuted, spacing: 4 });
     }
 
     widget.addSpacer();
@@ -1579,7 +1639,7 @@
     // Quick-tap preset buttons + Custom button
     const btnRow = widget.addStack();
     btnRow.layoutHorizontally();
-    btnRow.spacing = 6;
+    btnRow.spacing = isXL ? 8 : 6;
 
     const presets = s.presets.slice(0, 4);
     for (const p of presets) {
@@ -1588,15 +1648,17 @@
       btn.centerAlignContent();
       btn.backgroundColor = chipBg;
       btn.cornerRadius = 10;
-      btn.setPadding(6, 5, 6, 5);
+      btn.setPadding(6, isXL ? 10 : 5, 6, isXL ? 10 : 5);
       btn.url = buildScriptableUrl(scriptName, { action: "preset", presetId: p.id });
 
-      const top = btn.addText(p.emoji);
-      top.font = Font.systemFont(14);
+      const top = btn.addText(isXL ? `${p.emoji} ${p.label}` : p.emoji);
+      top.font = Font.systemFont(isXL ? 12 : 14);
+      top.textColor = textPrimary;
       top.centerAlignText();
+      top.lineLimit = 1;
 
       const amt = btn.addText(formatMoney(p.amount, s, { compact: true }));
-      amt.font = Font.semiboldSystemFont(10);
+      amt.font = Font.semiboldSystemFont(isXL ? 11 : 10);
       amt.textColor = textPrimary;
       amt.centerAlignText();
       amt.lineLimit = 1;
@@ -1607,30 +1669,31 @@
     customBtn.centerAlignContent();
     customBtn.backgroundColor = accentBg;
     customBtn.cornerRadius = 10;
-    customBtn.setPadding(6, 7, 6, 7);
+    customBtn.setPadding(6, isXL ? 12 : 7, 6, isXL ? 12 : 7);
     customBtn.url = buildScriptableUrl(scriptName, { action: "custom" });
 
-    const plusTxt = customBtn.addText("+");
-    plusTxt.font = Font.boldSystemFont(15);
+    const plusTxt = customBtn.addText(isXL ? "+ Custom" : "+");
+    plusTxt.font = Font.boldSystemFont(isXL ? 12 : 15);
     plusTxt.textColor = accentFg;
     plusTxt.centerAlignText();
 
-    const addLbl = customBtn.addText("Add");
+    const addLbl = customBtn.addText(isXL ? "Expense" : "Add");
     addLbl.font = Font.boldSystemFont(10);
     addLbl.textColor = accentFg;
     addLbl.centerAlignText();
 
-    if (family === "large") {
+    if (isLargeOrXL) {
       const csvBtn = btnRow.addStack();
       csvBtn.layoutVertically();
       csvBtn.centerAlignContent();
       csvBtn.backgroundColor = chipBg;
       csvBtn.cornerRadius = 10;
-      csvBtn.setPadding(6, 7, 6, 7);
+      csvBtn.setPadding(6, isXL ? 10 : 7, 6, isXL ? 10 : 7);
       csvBtn.url = buildScriptableUrl(scriptName, { action: "export" });
 
-      const ico = csvBtn.addText("📤");
-      ico.font = Font.systemFont(14);
+      const ico = csvBtn.addText(isXL ? "📤 Export" : "📤");
+      ico.font = Font.systemFont(isXL ? 12 : 14);
+      ico.textColor = textPrimary;
       ico.centerAlignText();
 
       const lbl = csvBtn.addText("CSV");

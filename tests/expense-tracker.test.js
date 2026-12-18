@@ -255,9 +255,9 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
   vm.runInContext(source, vmContext);
   const VmTracker = vmContext.module.exports;
 
-  // 1. Test Small, Medium, Large widget rendering
+  // 1. Test Small, Medium, Large, and Extra Large widget rendering
   const sample = VmTracker.logPreset(VmTracker.createDefaultData(), "p_coffee", new Date()).data;
-  for (const fam of ["small", "medium", "large"]) {
+  for (const fam of ["small", "medium", "large", "extraLarge"]) {
     const w = await VmTracker.buildWidget(sample, fam, "ExpenseTracker", "", new Date());
     assert.ok(w instanceof MockListWidget);
   }
