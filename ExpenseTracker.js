@@ -1728,17 +1728,17 @@
     addLbl.textColor = accentFg;
     addLbl.centerAlignText();
 
-    if (isLargeOrXL) {
+    if (isXL) {
       const csvBtn = btnRow.addStack();
       csvBtn.layoutVertically();
       csvBtn.centerAlignContent();
       csvBtn.backgroundColor = chipBg;
       csvBtn.cornerRadius = 10;
-      csvBtn.setPadding(6, isXL ? 10 : 7, 6, isXL ? 10 : 7);
+      csvBtn.setPadding(6, 10, 6, 10);
       csvBtn.url = buildScriptableUrl(scriptName, { action: "export", family });
 
-      const ico = csvBtn.addText(isXL ? "📤 Export" : "📤");
-      ico.font = Font.systemFont(isXL ? 12 : 14);
+      const ico = csvBtn.addText("📤 Export");
+      ico.font = Font.systemFont(12);
       ico.textColor = textPrimary;
       ico.centerAlignText();
 

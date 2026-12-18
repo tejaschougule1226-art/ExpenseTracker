@@ -298,7 +298,7 @@
           <div class="w-presets">
             ${presetsHtml}
             <button class="w-btn accent" id="wCustomBtn"><span class="w-btn-emoji">${isXL ? "+ Custom" : "+"}</span><span class="w-btn-amt">${isXL ? "Expense" : "Add"}</span></button>
-            ${widgetSize === "large" || isXL ? `<button class="w-btn w-chip" id="wCsvBtn"><span class="w-btn-emoji">${isXL ? "📤 Export" : "📤"}</span><span class="w-btn-amt">CSV</span></button>` : ""}
+            ${isXL ? `<button class="w-btn w-chip" id="wCsvBtn"><span class="w-btn-emoji">📤 Export</span><span class="w-btn-amt">CSV</span></button>` : ""}
           </div>
         `;
 

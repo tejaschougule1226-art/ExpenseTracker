@@ -306,6 +306,7 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
   const serializedWidget = JSON.stringify(presentedWidget);
   assert.ok(serializedWidget.includes("TOP CATEGORIES"), "In-app refresh must preserve large widget layout");
   assert.ok(serializedWidget.includes("RECENT EXPENSES"), "In-app refresh must preserve large recent expenses");
+  assert.ok(!serializedWidget.includes("action=export"), "Large widget must not include Export CSV button");
 
   // 2. Test preset action cancelled (-1) does not log anything
   vmContext.config.runsInWidget = false;
