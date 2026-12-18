@@ -242,8 +242,8 @@
         const isLargeOrXL = widgetSize === "large" || isXL;
         const presetsHtml = s.presets.slice(0, 4).map((p) =>
           `<button class="w-btn w-chip" data-preset="${p.id}" title="Log ${p.label}">
-            <span class="w-btn-emoji" style="${!isXL && isLargeOrXL ? "font-size:10px;" : ""}">${isLargeOrXL ? `${p.emoji} ${p.label}` : p.emoji}</span>
-            <span class="w-btn-amt">${Core.formatMoney(p.amount, s, { compact: true })}</span>
+            <span class="w-btn-emoji">${p.emoji}</span>
+            <span class="w-btn-amt">${p.label}</span>
           </button>`
         ).join("");
 
@@ -304,7 +304,13 @@
 
         el.querySelectorAll("[data-preset]").forEach((btn) => {
           btn.onclick = () => {
-            const res = Core.logPreset(data, btn.dataset.preset, new Date());
+            const p = s.presets.find((x) => x.id === btn.dataset.preset);
+            if (!p) return;
+            const raw = prompt(`Enter amount for ${p.emoji} ${p.label} (${data.settings.currency}):`, "");
+            if (!raw) return;
+            const amt = parseFloat(raw);
+            if (!Number.isFinite(amt) || amt <= 0) return alert("Enter a valid positive number.");
+            const res = Core.addExpense(data, { amount: amt, categoryId: p.categoryId, note: p.label, source: "preset" }, new Date());
             saveStoredData(res.data);
             syncIframe("Logged " + res.entry.note);
           };
@@ -320,7 +326,7 @@
       }
 
       function quickCustomPrompt() {
-        const raw = prompt(`Enter expense amount (${data.settings.currency}):`, "15.00");
+        const raw = prompt(`Enter expense amount (${data.settings.currency}):`, "");
         if (!raw) return;
         const amt = parseFloat(raw);
         if (!Number.isFinite(amt) || amt <= 0) return alert("Enter a valid positive number.");

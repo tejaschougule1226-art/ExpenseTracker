@@ -177,18 +177,31 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
   }
 
   let lastAlertChoices = [];
+  let nextTypedFields = [];
+  let lastInitialFields = [];
   let sharedFiles = [];
   let presentedWidget = null;
   let lastWebView = null;
 
   class MockAlert {
-    constructor() { this.fields = []; this.actions = []; }
-    addTextField(_, val) { this.fields.push(val || ""); return { setDecimalPadKeyboard() {} }; }
-    textFieldValue(i) { return this.fields[i]; }
+    constructor() { this.fields = []; this.actions = []; this._typed = []; }
+    addTextField(_, val) {
+      const init = val || "";
+      this.fields.push(init);
+      lastInitialFields = this.fields.slice();
+      return { setDecimalPadKeyboard() {} };
+    }
+    textFieldValue(i) {
+      return this._typed[i] !== undefined ? this._typed[i] : this.fields[i];
+    }
     addAction(t) { this.actions.push(t); }
     addDestructiveAction(t) { this.actions.push(t); }
     addCancelAction() {}
-    async presentAlert() { return lastAlertChoices.length ? lastAlertChoices.shift() : 0; }
+    async presentAlert() {
+      const choice = lastAlertChoices.length ? lastAlertChoices.shift() : 0;
+      this._typed = nextTypedFields.length ? nextTypedFields.shift() : [];
+      return choice;
+    }
   }
 
   class MockWebView {
@@ -270,29 +283,27 @@ test("Scriptable runtime mock: widgets, preset+undo, export, and WebView bridge"
 
   vmContext.config.runsInWidget = false;
   vmContext.args.queryParameters = { action: "preset", presetId: "p_coffee" };
-  lastAlertChoices = [3]; // Undo after checking large refresh
-  await VmTracker.runScriptable({ fileManager: mockFm });
+  nextTypedFields = [["7.25", ""]];
+  lastAlertChoices = [0]; // Save
+  const presetSaved = await VmTracker.runScriptable({ fileManager: mockFm });
+  assert.equal(lastInitialFields[0], "", "Quick button amount must NOT be prefilled");
+  assert.equal(presetSaved.saved, true);
+  assert.equal(presetSaved.entry.amount, 7.25);
   const serializedWidget = JSON.stringify(presentedWidget);
   assert.ok(serializedWidget.includes("TOP CATEGORIES"), "In-app refresh must preserve large widget layout");
   assert.ok(serializedWidget.includes("RECENT EXPENSES"), "In-app refresh must preserve large recent expenses");
 
-  // 2. Test preset action + Undo (choice index 3 = Undo)
+  // 2. Test preset action cancelled (-1) does not log anything
   vmContext.config.runsInWidget = false;
   vmContext.args.queryParameters = { action: "preset", presetId: "p_lunch" };
-  lastAlertChoices = [3]; // Undo
-  const presetRun = await VmTracker.runScriptable({ fileManager: mockFm });
-  assert.equal(presetRun.mode, "preset");
-  const savedAfterUndo = JSON.parse(memFiles.get("/icloud/Scriptable/ExpenseTrackerData/expenses.json"));
-  assert.equal(savedAfterUndo.expenses.length, 0);
+  nextTypedFields = [];
+  lastAlertChoices = [-1]; // Cancel
+  const presetCancel = await VmTracker.runScriptable({ fileManager: mockFm });
+  assert.equal(presetCancel.saved, false);
+  const savedAfterCancel = JSON.parse(memFiles.get("/icloud/Scriptable/ExpenseTrackerData/expenses.json"));
+  assert.equal(savedAfterCancel.expenses.length, 1);
 
-  // 3. Test preset action + Done (choice index 0)
-  vmContext.args.queryParameters = { action: "preset", presetId: "p_coffee" };
-  lastAlertChoices = [0];
-  await VmTracker.runScriptable({ fileManager: mockFm });
-  const savedAfterCoffee = JSON.parse(memFiles.get("/icloud/Scriptable/ExpenseTrackerData/expenses.json"));
-  assert.equal(savedAfterCoffee.expenses.length, 1);
-
-  // 4. Test CSV export action
+  // 3. Test CSV export action
   vmContext.args.queryParameters = { action: "export", period: "month" };
   const expRun = await VmTracker.runScriptable({ fileManager: mockFm });
   assert.ok(expRun.csvPath.endsWith(".csv"));

@@ -1080,14 +1080,14 @@
     const r = computeViewReport();
     document.getElementById("periodSubtitle").textContent = r.bounds.label + " • " + r.count + " expense" + (r.count === 1 ? "" : "s");
 
-    // Quick-tap preset chips
+    // Quick-tap category chips (asks for amount)
     const qb = document.getElementById("quickBar");
     qb.innerHTML = "";
     (appData.settings.presets || []).forEach(p => {
       const btn = document.createElement("button");
       btn.className = "preset-chip";
-      btn.textContent = "+ " + p.emoji + " " + p.label + " (" + fmtMoney(p.amount) + ")";
-      btn.onclick = () => sendToHost("add", { amount: p.amount, categoryId: p.categoryId, note: p.label, date: localDateKey(), source: "preset" });
+      btn.textContent = "+ " + p.emoji + " " + p.label;
+      btn.onclick = () => openExpenseModal(null, { categoryId: p.categoryId, note: p.label });
       qb.appendChild(btn);
     });
 
@@ -1189,17 +1189,21 @@
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
-  function openExpenseModal(existing) {
+  function openExpenseModal(existing, defaults) {
+    const def = defaults || {};
     const modal = document.getElementById("expenseModal");
     const catSel = document.getElementById("expCategory");
     catSel.innerHTML = (appData.settings.categories || []).map(c => '<option value="' + c.id + '">' + c.emoji + ' ' + c.name + '</option>').join("");
-    document.getElementById("modalTitle").textContent = existing ? "Edit Expense" : "Log Expense";
+    document.getElementById("modalTitle").textContent = existing ? "Edit Expense" : (def.note ? "Log " + def.note : "Log Expense");
     document.getElementById("editId").value = existing ? existing.id : "";
     document.getElementById("expAmount").value = existing ? existing.amount : "";
-    document.getElementById("expCategory").value = existing ? existing.categoryId : ((appData.settings.categories[0] && appData.settings.categories[0].id) || "other");
-    document.getElementById("expNote").value = existing ? (existing.note || "") : "";
+    document.getElementById("expCategory").value = existing
+      ? existing.categoryId
+      : (def.categoryId || (appData.settings.categories[0] && appData.settings.categories[0].id) || "other");
+    document.getElementById("expNote").value = existing ? (existing.note || "") : (def.note || "");
     document.getElementById("expDate").value = existing ? existing.date : localDateKey();
     modal.showModal();
+    setTimeout(() => document.getElementById("expAmount").focus(), 40);
   }
 
   function openDeleteModal(expense) {
@@ -1220,11 +1224,10 @@
     const cats = appData.settings.categories || [];
     (appData.settings.presets || []).slice(0, 4).forEach((p, idx) => {
       const row = document.createElement("div");
-      row.style.cssText = "display:grid;grid-template-columns:46px 1fr 78px 1fr;gap:6px;";
+      row.style.cssText = "display:grid;grid-template-columns:46px 1fr 1fr;gap:6px;";
       row.innerHTML =
         '<input data-p="emoji" data-idx="' + idx + '" value="' + escapeHtmlText(p.emoji) + '" maxlength="4" />' +
         '<input data-p="label" data-idx="' + idx + '" value="' + escapeHtmlText(p.label) + '" placeholder="Label" />' +
-        '<input data-p="amount" data-idx="' + idx + '" type="number" step="0.01" min="0.01" value="' + p.amount + '" />' +
         '<select data-p="cat" data-idx="' + idx + '">' + cats.map(c => '<option value="' + c.id + '"' + (c.id === p.categoryId ? " selected" : "") + '>' + c.emoji + ' ' + c.name + '</option>').join("") + '</select>';
       container.appendChild(row);
     });
@@ -1273,7 +1276,7 @@
       id: orig.id,
       emoji: document.querySelector('[data-p="emoji"][data-idx="' + idx + '"]').value.trim() || orig.emoji,
       label: document.querySelector('[data-p="label"][data-idx="' + idx + '"]').value.trim() || orig.label,
-      amount: Math.max(0.01, parseFloat(document.querySelector('[data-p="amount"][data-idx="' + idx + '"]').value) || orig.amount),
+      amount: orig.amount || 1,
       categoryId: document.querySelector('[data-p="cat"][data-idx="' + idx + '"]').value
     }));
     const payload = {
@@ -1688,18 +1691,17 @@
       btn.setPadding(6, isXL ? 10 : 5, 6, isXL ? 10 : 5);
       btn.url = buildScriptableUrl(scriptName, { action: "preset", presetId: p.id, family });
 
-      const top = btn.addText(isLargeOrXL ? `${p.emoji} ${p.label}` : p.emoji);
-      top.font = Font.systemFont(isXL ? 12 : isLargeOrXL ? 10 : 14);
+      const top = btn.addText(p.emoji);
+      top.font = Font.systemFont(isXL ? 15 : 14);
       top.textColor = textPrimary;
       top.centerAlignText();
-      top.lineLimit = 1;
-      top.minimumScaleFactor = 0.65;
 
-      const amt = btn.addText(formatMoney(p.amount, s, { compact: true }));
-      amt.font = Font.semiboldSystemFont(isXL ? 11 : 10);
-      amt.textColor = textPrimary;
-      amt.centerAlignText();
-      amt.lineLimit = 1;
+      const lbl = btn.addText(p.label);
+      lbl.font = Font.semiboldSystemFont(isXL ? 11 : 10);
+      lbl.textColor = textPrimary;
+      lbl.centerAlignText();
+      lbl.lineLimit = 1;
+      lbl.minimumScaleFactor = 0.65;
     }
 
     const customBtn = btnRow.addStack();
@@ -1741,6 +1743,50 @@
     }
 
     return widget;
+  }
+
+  async function promptPresetExpense(data, storage, presetId) {
+    const s = data.settings;
+    const preset = s.presets.find((p) => p.id === presetId);
+    if (!preset) {
+      return promptCustomExpense(data, storage, null);
+    }
+    const cat = findCategory(s, preset.categoryId);
+    const a = new Alert();
+    a.title = `${preset.emoji} ${preset.label}`;
+    a.message = `Enter amount (${s.currency}) • ${cat.emoji} ${cat.name}`;
+
+    const amountField = a.addTextField("Amount", "");
+    if (typeof amountField.setDecimalPadKeyboard === "function") {
+      amountField.setDecimalPadKeyboard();
+    }
+    a.addTextField(`Note (default: ${preset.label})`, "");
+    a.addAction("Save");
+    a.addAction("Save & Open Report");
+    a.addCancelAction("Cancel");
+
+    const choice = await a.presentAlert();
+    if (choice === -1) return { data, saved: false, openReport: false };
+
+    const rawAmount = parseFloat(a.textFieldValue(0));
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      const err = new Alert();
+      err.title = "Invalid Amount";
+      err.message = "Please enter an amount greater than 0.";
+      err.addAction("OK");
+      await err.presentAlert();
+      return { data, saved: false, openReport: false };
+    }
+
+    const typedNote = String(a.textFieldValue(1) || "").trim();
+    const res = addExpense(data, {
+      amount: rawAmount,
+      categoryId: preset.categoryId,
+      note: typedNote || preset.label,
+      source: "preset",
+    });
+    const savedData = storage.save(res.data);
+    return { data: savedData, saved: true, entry: res.entry, openReport: choice === 1 };
   }
 
   async function promptCustomExpense(data, storage, prefill) {
@@ -1901,39 +1947,18 @@
     const activeFamily = queryParams.family || null;
 
     if (action === "preset" && queryParams.presetId) {
-      const res = logPreset(data, queryParams.presetId, new Date());
-      data = storage.save(res.data);
-      const cat = findCategory(data.settings, res.entry.categoryId);
-      const report = computeReport(data, "month", new Date());
-
-      await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
-
-      const confirm = new Alert();
-      confirm.title = `Logged ${cat.emoji} ${res.entry.note || cat.name}`;
-      confirm.message = `${formatMoney(res.entry.amount, data.settings)} saved.\nToday: ${formatMoney(report.todayTotal, data.settings)} • Month: ${formatMoney(report.monthTotal, data.settings)}`;
-      confirm.addAction("Done");
-      confirm.addAction("Edit Amount / Note");
-      confirm.addAction("Open Report");
-      confirm.addDestructiveAction("Undo");
-
-      const idx = await confirm.presentAlert();
-      if (idx === 1) {
-        const edited = await promptCustomExpense(data, storage, res.entry);
-        if (edited.saved) {
-          data = edited.data;
-          await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
-        }
-      } else if (idx === 2) {
-        await presentReportDashboard(data, storage, scriptName, widgetParam, activeFamily);
-      } else if (idx === 3) {
-        const undone = deleteExpense(data, res.entry.id);
-        data = storage.save(undone.data);
+      const res = await promptPresetExpense(data, storage, queryParams.presetId);
+      if (res.saved) {
+        data = res.data;
         await refreshWidgetSafe(data, scriptName, widgetParam, storage, activeFamily);
-      } else if (data.settings.autoCloseOnPreset && typeof App !== "undefined" && typeof App.close === "function") {
-        App.close();
+        if (res.openReport) {
+          await presentReportDashboard(data, storage, scriptName, widgetParam, activeFamily);
+        } else if (data.settings.autoCloseOnPreset && typeof App !== "undefined" && typeof App.close === "function") {
+          App.close();
+        }
       }
       Script.complete();
-      return { mode: "preset", entry: res.entry, data };
+      return { mode: "preset", saved: res.saved, entry: res.entry || null, data };
     }
 
     if (action === "custom") {
